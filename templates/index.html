@@ -1,0 +1,266 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Prediksi Diabetes - ML Classifier Comparison</title>
+    <!-- Modern Typography -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- FontAwesome for Premium Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- Main Style -->
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    <div class="glass-bg"></div>
+    <div class="glass-bg-2"></div>
+    
+    <div class="container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <div class="logo-icon"><i class="fa-solid fa-heart-pulse"></i></div>
+                <div class="logo-text">
+                    <h1>DiaPredict <span>Comparison</span></h1>
+                    <p>Prediksi Risiko Diabetes menggunakan Decision Tree & SVM</p>
+                </div>
+            </div>
+        </header>
+
+        <!-- Main Dashboard Layout -->
+        <div class="dashboard-grid">
+            <!-- Left Panel: Interactive Form -->
+            <section class="card form-card">
+                <div class="card-header">
+                    <i class="fa-solid fa-clipboard-list header-icon"></i>
+                    <div>
+                        <h2>Parameter Kesehatan</h2>
+                        <p>Masukkan data klinis di bawah ini</p>
+                    </div>
+                </div>
+                
+                <form id="predictionForm" novalidate>
+                    <div class="form-grid">
+                        {% for key, config in limits.items() %}
+                        <div class="form-group" id="group-{{ key }}">
+                            <label for="{{ key }}">
+                                <span class="label-text">{{ config.label }}</span>
+                                <span class="info-tooltip" title="Rentang valid: {{ config.min }} - {{ config.max }} (Defaul: {{ config.default }})">
+                                    <i class="fa-regular fa-circle-question"></i>
+                                </span>
+                            </label>
+                            <div class="input-wrapper">
+                                <input 
+                                    type="number" 
+                                    id="{{ key }}" 
+                                    name="{{ key }}" 
+                                    min="{{ config.min }}" 
+                                    max="{{ config.max }}" 
+                                    step="{% if config.default is float %}0.01{% else %}1{% endif %}" 
+                                    value="{{ config.default }}" 
+                                    required
+                                >
+                                <span class="focus-border"></span>
+                            </div>
+                            <span class="error-text" id="error-{{ key }}"></span>
+                        </div>
+                        {% endfor %}
+                    </div>
+                    
+                    <button type="submit" class="btn btn-primary" id="btnSubmit">
+                        <span class="btn-text">Analisis & Bandingkan</span>
+                        <span class="btn-icon"><i class="fa-solid fa-chart-line"></i></span>
+                        <div class="spinner hidden"></div>
+                    </button>
+                </form>
+            </section>
+
+            <!-- Right Panel: Results / Welcome Screen -->
+            <section class="card results-card empty-state" id="resultsPanel">
+                <!-- Empty/Initial State -->
+                <div class="empty-state-content" id="emptyState">
+                    <div class="empty-icon"><i class="fa-solid fa-stethoscope"></i></div>
+                    <h3>Siap Melakukan Analisis</h3>
+                    <p>Masukkan parameter kesehatan di panel kiri dan klik <strong>Analisis & Bandingkan</strong> untuk memproses prediksi dengan model machine learning.</p>
+                </div>
+
+                <!-- Active Results State -->
+                <div class="results-content hidden" id="resultsContent">
+                    <div class="card-header border-b">
+                        <i class="fa-solid fa-square-poll-vertical header-icon"></i>
+                        <div>
+                            <h2>Hasil Prediksi Model</h2>
+                            <p>Perbandingan klasifikasi Decision Tree dan Support Vector Machine</p>
+                        </div>
+                    </div>
+
+                    <div class="results-comparison">
+                        <!-- Decision Tree Card -->
+                        <div class="model-result-card" id="cardDT">
+                            <div class="model-badge">Decision Tree</div>
+                            <div class="result-icon-box">
+                                <i class="fa-solid fa-tree"></i>
+                            </div>
+                            <h4 id="labelDT">-</h4>
+                            <p class="model-description">Membagi data berdasarkan aturan keputusan hierarki.</p>
+                            <div class="model-status-indicator"></div>
+                        </div>
+
+                        <!-- SVM Card -->
+                        <div class="model-result-card" id="cardSVM">
+                            <div class="model-badge">SVM (Support Vector Machine)</div>
+                            <div class="result-icon-box">
+                                <i class="fa-solid fa-bezier-curve"></i>
+                            </div>
+                            <h4 id="labelSVM">-</h4>
+                            <p class="model-description">Membuat hyperplane optimal dalam ruang multi-dimensi.</p>
+                            <div class="model-status-indicator"></div>
+                        </div>
+                    </div>
+
+                    <!-- Health Advice Section -->
+                    <div class="advice-box" id="adviceBox">
+                        <div class="advice-header">
+                            <i class="fa-solid fa-circle-info advice-icon"></i>
+                            <span>Catatan & Rekomendasi Medis</span>
+                        </div>
+                        <p class="advice-text" id="adviceText">Prediksi model machine learning didasarkan pada Pima Indians Diabetes dataset. Silakan konsultasikan dengan dokter untuk analisis medis profesional.</p>
+                    </div>
+
+                    <button class="btn btn-secondary" id="btnReset">
+                        <span class="btn-text">Reset Form</span>
+                        <span class="btn-icon"><i class="fa-solid fa-arrow-rotate-left"></i></span>
+                    </button>
+                </div>
+            </section>
+        </div>
+    </div>
+
+    <!-- Script for Dynamic Interactions -->
+    <script>
+        document.getElementById('predictionForm').addEventListener('submit', async function(e) {
+            e.preventDefault();
+            
+            const form = this;
+            const btnSubmit = document.getElementById('btnSubmit');
+            const btnText = btnSubmit.querySelector('.btn-text');
+            const btnIcon = btnSubmit.querySelector('.btn-icon');
+            const spinner = btnSubmit.querySelector('.spinner');
+            
+            // Clean previous validation states
+            document.querySelectorAll('.form-group').forEach(el => el.classList.remove('has-error'));
+            document.querySelectorAll('.error-text').forEach(el => el.textContent = '');
+            
+            // Build data
+            const formData = new FormData(form);
+            const data = {};
+            formData.forEach((value, key) => {
+                data[key] = value;
+            });
+            
+            // UI Loading state
+            btnSubmit.disabled = true;
+            btnText.textContent = 'Memproses...';
+            btnIcon.classList.add('hidden');
+            spinner.classList.remove('hidden');
+            
+            try {
+                const response = await fetch('/predict', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify(data)
+                });
+                
+                const resData = await response.json();
+                
+                if (!response.ok) {
+                    if (resData.status === 'error' && resData.errors) {
+                        // Display field validation errors from server
+                        Object.keys(resData.errors).forEach(key => {
+                            const groupEl = document.getElementById(`group-${key}`);
+                            const errorEl = document.getElementById(`error-${key}`);
+                            if (groupEl && errorEl) {
+                                groupEl.classList.add('has-error');
+                                errorEl.textContent = resData.errors[key];
+                            }
+                        });
+                        return;
+                    }
+                    throw new Error(resData.message || 'Terjadi kesalahan sistem.');
+                }
+                
+                // Show results
+                displayResults(resData.predictions);
+                
+            } catch (err) {
+                alert('Gagal memproses prediksi: ' + err.message);
+            } finally {
+                // Restore button state
+                btnSubmit.disabled = false;
+                btnText.textContent = 'Analisis & Bandingkan';
+                btnIcon.classList.remove('hidden');
+                spinner.classList.add('hidden');
+            }
+        });
+        
+        function displayResults(predictions) {
+            const emptyState = document.getElementById('emptyState');
+            const resultsContent = document.getElementById('resultsContent');
+            const resultsPanel = document.getElementById('resultsPanel');
+            
+            // Switch panels
+            resultsPanel.classList.remove('empty-state');
+            emptyState.classList.add('hidden');
+            resultsContent.classList.remove('hidden');
+            
+            // Set results for Decision Tree
+            const dt = predictions.decision_tree;
+            const labelDT = document.getElementById('labelDT');
+            const cardDT = document.getElementById('cardDT');
+            labelDT.textContent = dt.label;
+            cardDT.className = 'model-result-card'; // Reset
+            cardDT.classList.add(dt.class === 1 ? 'status-danger' : 'status-safe');
+            
+            // Set results for SVM
+            const svm = predictions.svm;
+            const labelSVM = document.getElementById('labelSVM');
+            const cardSVM = document.getElementById('cardSVM');
+            labelSVM.textContent = svm.label;
+            cardSVM.className = 'model-result-card'; // Reset
+            cardSVM.classList.add(svm.class === 1 ? 'status-danger' : 'status-safe');
+            
+            // Dynamically customize advice text
+            const adviceText = document.getElementById('adviceText');
+            if (dt.class === 1 || svm.class === 1) {
+                adviceText.innerHTML = '<strong>Perhatian:</strong> Salah satu atau kedua model memprediksi indikasi risiko diabetes. Harap perhatikan pola makan Anda, kurangi asupan gula pasir, perbanyak aktivitas fisik, dan konsultasikan hasil ini dengan dokter profesional.';
+            } else {
+                adviceText.innerHTML = '<strong>Kabar Baik:</strong> Kedua model memprediksi status normal (bebas risiko diabetes). Tetap pertahankan gaya hidup sehat, konsumsi makanan bergizi seimbang, dan lakukan pemeriksaan kesehatan berkala.';
+            }
+            
+            // Scroll to results panel on small screens
+            if (window.innerWidth < 992) {
+                resultsPanel.scrollIntoView({ behavior: 'smooth' });
+            }
+        }
+        
+        document.getElementById('btnReset').addEventListener('click', function() {
+            document.getElementById('predictionForm').reset();
+            const emptyState = document.getElementById('emptyState');
+            const resultsContent = document.getElementById('resultsContent');
+            const resultsPanel = document.getElementById('resultsPanel');
+            
+            resultsPanel.classList.add('empty-state');
+            emptyState.classList.remove('hidden');
+            resultsContent.classList.add('hidden');
+            
+            // Clear validation error highlights
+            document.querySelectorAll('.form-group').forEach(el => el.classList.remove('has-error'));
+            document.querySelectorAll('.error-text').forEach(el => el.textContent = '');
+        });
+    </script>
+</body>
+</html>
